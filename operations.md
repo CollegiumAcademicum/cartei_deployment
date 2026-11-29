@@ -331,8 +331,8 @@ CARTEI_GRANT_CLEARANCE_GROUP=cn=cartei_grant_confidentiality_clearance,cn=groups
 
 **Passkey step-up (CArtei#100).** An open CArtei tab is not enough to grant: the
 grant needs a passkey login at Keycloak from the last 5 minutes. Without one CArtei
-sends the granter to `/login/stepup/` (Keycloak with `acr_values=passkey`,
-`max_age=0`) and back; they then confirm again. CArtei trusts the id_token's
+sends the granter to `/login/stepup/` (Keycloak with `acr_values=passkey`; no
+`max_age`, so only the passkey is asked) and back; they then confirm again. CArtei trusts the id_token's
 `acr` claim (must equal `OIDC_STEPUP_ACR`, default `passkey`) and its `auth_time`;
 the routine silent re-check never counts. One-time Keycloak setup (realm
 `collegium`):
@@ -342,33 +342,50 @@ the routine silent re-check never counts. One-time Keycloak setup (realm
    verification **required**, require discoverable credential **Yes**.
    *Required actions*: **Webauthn Register Passwordless** enabled (not default).
 2. Flow `clearance-browser-stepup` = copy of the realm's browser flow
-   `clearance-browser` (all OTP/org/RBAC steps unchanged) plus two sub-flows
-   appended to its `… clearance-forms` (after the password and OTP steps):
-   - `stepup-loa1` (Conditional): *Condition - Level of Authentication* (level
-     `1`, max age `36000`) + *Allow access* — only marks a normal login as LoA 1;
-     without a level-1 condition Keycloak would demand the passkey on every login.
-   - `stepup-loa2` (Conditional): *Condition - Level of Authentication* (level
-     `2`, max age `0`) + *WebAuthn Passwordless Authenticator* — runs only when
-     LoA 2 is requested (the step-up).
+   `clearance-browser`, with its `… clearance-forms` restructured like Keycloak's
+   step-up example (the login steps sit under the level-1 condition, so a
+   step-up keeps the existing login and asks only for the passkey):
+   ```
+   … clearance-forms                              Alternative
+   ├─ stepup-loa1                                 Conditional
+   │  ├─ Condition - Level of Authentication      Required  (level 1, max age 36000)
+   │  ├─ Username Password Form                   Required
+   │  ├─ stepup-mandatory-2fa                     Conditional
+   │  │  ├─ Condition - user role                 Required  (require-2fa)
+   │  │  ├─ Condition - credential                Required  (webauthn-passwordless)
+   │  │  └─ OTP Form                              Required
+   │  └─ stepup-2fa                               Conditional
+   │     ├─ Condition - user configured           Required
+   │     ├─ Condition - credential                Required  (webauthn-passwordless)
+   │     ├─ Condition - user role                 Required  (require-2fa, negated)
+   │     └─ OTP Form                              Alternative
+   └─ stepup-loa2                                 Conditional
+      ├─ Condition - Level of Authentication      Required  (level 2, max age 0)
+      └─ WebAuthn Passwordless Authenticator      Required
+   ```
+   Everything else (cookie, IdP redirector, organizations, `clearance-rbac`) is
+   unchanged from `clearance-browser`; keep the OTP sub-flows in sync with it.
    Built with `kcadm.sh` inside the `keycloak` container (the UI flow editor is
-   unreliable):
+   unreliable). Keycloak can't move executions between sub-flows, so steps are
+   created in place and the copied originals deleted:
    ```bash
    kc() { sudo podman exec keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
    # login: sudo podman exec -it keycloak /opt/keycloak/bin/kcadm.sh config credentials \
    #   --config /tmp/kcadm.config --server http://localhost:8080 --realm master --user <admin>
-   R=collegium; NEW=clearance-browser-stepup; FORMS="$NEW%20clearance-forms"
-   kc create authentication/flows/clearance-browser/copy -r $R -s newName=$NEW
-   kc create "authentication/flows/$FORMS/executions/flow" -r $R -s alias=stepup-loa1 -s type=basic-flow -s provider=registration-page-form
-   kc create authentication/flows/stepup-loa1/executions/execution -r $R -s provider=conditional-level-of-authentication
-   kc create authentication/flows/stepup-loa1/executions/execution -r $R -s provider=allow-access-authenticator
-   kc create "authentication/flows/$FORMS/executions/flow" -r $R -s alias=stepup-loa2 -s type=basic-flow -s provider=registration-page-form
-   kc create authentication/flows/stepup-loa2/executions/execution -r $R -s provider=conditional-level-of-authentication
-   kc create authentication/flows/stepup-loa2/executions/execution -r $R -s provider=webauthn-authenticator-passwordless
-   # then set requirements (new executions start DISABLED) with
-   #   kc update "authentication/flows/<parent>/executions" -r $R -b '{"id":..,"displayName":..,"requirement":..,"priority":..}'
-   # (copy id/displayName/priority from `kc get .../executions --fields id,displayName,priority`),
-   # and the condition configs with
-   #   kc create authentication/executions/<id>/config -r $R -b '{"alias":"stepup-loa1-cond","config":{"loa-condition-level":"1","loa-max-age":"36000"}}'
+   R=collegium
+   kc create authentication/flows/clearance-browser/copy -r $R -s newName=clearance-browser-stepup
+   # sub-flows:   kc create "authentication/flows/<parent>/executions/flow" -r $R \
+   #                -s alias=<name> -s type=basic-flow -s provider=registration-page-form
+   # executions:  kc create authentication/flows/<parent>/executions/execution -r $R -s provider=<providerId>
+   # requirement (new ones start DISABLED; copy id/displayName/priority from
+   #   kc get authentication/flows/<parent>/executions -r $R --fields id,displayName,priority):
+   #   kc update authentication/flows/<parent>/executions -r $R \
+   #     -b '{"id":"..","displayName":"..","requirement":"REQUIRED","priority":N}'
+   # condition config:
+   #   kc create authentication/executions/<id>/config -r $R \
+   #     -b '{"alias":"stepup-loa1-cond","config":{"loa-condition-level":"1","loa-max-age":"36000"}}'
+   # delete:      kc delete authentication/executions/<id> -r $R
+   # (sub-flow aliases with spaces: encode as %20 in the path)
    ```
    The flow is **not** bound to the realm: other apps keep `clearance-browser`.
 3. *Clients → cartei → Advanced*: **ACR to LoA Mapping** `password` → `1`,
@@ -378,7 +395,8 @@ the routine silent re-check never counts. One-time Keycloak setup (realm
 4. Granters register a passkey once: account console
    (`https://id.ca-hd.de/realms/collegium/account`) → *Signing in* → *Passkey*.
    Without one, the step-up login fails and the grant stays blocked. A step-up
-   asks password (+ OTP where configured), then the passkey.
+   asks only for the passkey (password + OTP again only if the Keycloak login is
+   older than the level-1 max age, 10 h).
 
 Check: grant once — Keycloak must ask for the passkey, and the grant must go
 through on the second confirm. `CARTEI_STEPUP_DEV_BYPASS=true` skips the check,
