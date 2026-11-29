@@ -329,6 +329,35 @@ add the granters, and make sure the Keycloak `groups` claim carries it. Env var
 CARTEI_GRANT_CLEARANCE_GROUP=cn=cartei_grant_confidentiality_clearance,cn=groups,cn=accounts,dc=intranet,dc=ca-hd,dc=de
 ```
 
+**Passkey step-up (CArtei#100).** An open CArtei tab is not enough to grant: the
+grant needs a passkey login at Keycloak from the last 5 minutes. Without one CArtei
+sends the granter to `/login/stepup/` (Keycloak with `acr_values=passkey`,
+`max_age=0`) and back; they then confirm again. CArtei trusts the id_token's
+`acr` claim (must equal `OIDC_STEPUP_ACR`, default `passkey`) and its `auth_time`;
+the routine silent re-check never counts. One-time Keycloak setup (realm
+`collegium`):
+
+1. *Authentication → Policies → Webauthn Passwordless Policy*: relying party ID
+   `id.ca-hd.de`, user verification **required**, require discoverable credential
+   **Yes**.
+2. *Authentication → Flows*: duplicate `browser` as `browser-stepup`. Inside its
+   forms sub-flow, replace the Username Password Form by two **Conditional**
+   sub-flows:
+   - `LoA 1`: *Condition - Level of Authentication* (level `1`, max age `36000`)
+     + *Username Password Form* (Required)
+   - `LoA 2`: *Condition - Level of Authentication* (level `2`, max age `0`)
+     + *WebAuthn Passwordless Authenticator* (Required)
+3. *Clients → cartei → Advanced*: **ACR to LoA Mapping** `passkey` → `2`
+   (and `password` → `1`); *Authentication flow overrides → Browser Flow* =
+   `browser-stepup` (only this client gets the new flow).
+4. Granters register a passkey once: account console
+   (`https://id.ca-hd.de/realms/collegium/account`) → *Signing in* → *Passkey*.
+   Without one, the step-up login fails and the grant stays blocked.
+
+Check: grant once — Keycloak must ask for the passkey, and the grant must go
+through on the second confirm. `CARTEI_STEPUP_DEV_BYPASS=true` skips the check,
+but only with `DEBUG=true` (local `/dev-login/` has no Keycloak).
+
 Behaviour: granting is one-shot — CArtei never re-adds the group on its own, so a
 manual removal in FreeIPA sticks. Revoking an approved Vertraulichkeitserklärung
 removes the group. Every approval is logged in the append-only
