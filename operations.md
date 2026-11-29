@@ -337,22 +337,48 @@ sends the granter to `/login/stepup/` (Keycloak with `acr_values=passkey`,
 the routine silent re-check never counts. One-time Keycloak setup (realm
 `collegium`):
 
-1. *Authentication → Policies → Webauthn Passwordless Policy*: relying party ID
-   `id.ca-hd.de`, user verification **required**, require discoverable credential
-   **Yes**.
-2. *Authentication → Flows*: duplicate `browser` as `browser-stepup`. Inside its
-   forms sub-flow, replace the Username Password Form by two **Conditional**
-   sub-flows:
-   - `LoA 1`: *Condition - Level of Authentication* (level `1`, max age `36000`)
-     + *Username Password Form* (Required)
-   - `LoA 2`: *Condition - Level of Authentication* (level `2`, max age `0`)
-     + *WebAuthn Passwordless Authenticator* (Required)
-3. *Clients → cartei → Advanced*: **ACR to LoA Mapping** `passkey` → `2`
-   (and `password` → `1`); *Authentication flow overrides → Browser Flow* =
-   `browser-stepup` (only this client gets the new flow).
+1. *Authentication → Policies → Webauthn Passwordless Policy*: entity name
+   `Collegium Academicum`, relying party ID empty (= `id.ca-hd.de`), user
+   verification **required**, require discoverable credential **Yes**.
+   *Required actions*: **Webauthn Register Passwordless** enabled (not default).
+2. Flow `clearance-browser-stepup` = copy of the realm's browser flow
+   `clearance-browser` (all OTP/org/RBAC steps unchanged) plus two sub-flows
+   appended to its `… clearance-forms` (after the password and OTP steps):
+   - `stepup-loa1` (Conditional): *Condition - Level of Authentication* (level
+     `1`, max age `36000`) + *Allow access* — only marks a normal login as LoA 1;
+     without a level-1 condition Keycloak would demand the passkey on every login.
+   - `stepup-loa2` (Conditional): *Condition - Level of Authentication* (level
+     `2`, max age `0`) + *WebAuthn Passwordless Authenticator* — runs only when
+     LoA 2 is requested (the step-up).
+   Built with `kcadm.sh` inside the `keycloak` container (the UI flow editor is
+   unreliable):
+   ```bash
+   kc() { sudo podman exec keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
+   # login: sudo podman exec -it keycloak /opt/keycloak/bin/kcadm.sh config credentials \
+   #   --config /tmp/kcadm.config --server http://localhost:8080 --realm master --user <admin>
+   R=collegium; NEW=clearance-browser-stepup; FORMS="$NEW%20clearance-forms"
+   kc create authentication/flows/clearance-browser/copy -r $R -s newName=$NEW
+   kc create "authentication/flows/$FORMS/executions/flow" -r $R -s alias=stepup-loa1 -s type=basic-flow -s provider=registration-page-form
+   kc create authentication/flows/stepup-loa1/executions/execution -r $R -s provider=conditional-level-of-authentication
+   kc create authentication/flows/stepup-loa1/executions/execution -r $R -s provider=allow-access-authenticator
+   kc create "authentication/flows/$FORMS/executions/flow" -r $R -s alias=stepup-loa2 -s type=basic-flow -s provider=registration-page-form
+   kc create authentication/flows/stepup-loa2/executions/execution -r $R -s provider=conditional-level-of-authentication
+   kc create authentication/flows/stepup-loa2/executions/execution -r $R -s provider=webauthn-authenticator-passwordless
+   # then set requirements (new executions start DISABLED) with
+   #   kc update "authentication/flows/<parent>/executions" -r $R -b '{"id":..,"displayName":..,"requirement":..,"priority":..}'
+   # (copy id/displayName/priority from `kc get .../executions --fields id,displayName,priority`),
+   # and the condition configs with
+   #   kc create authentication/executions/<id>/config -r $R -b '{"alias":"stepup-loa1-cond","config":{"loa-condition-level":"1","loa-max-age":"36000"}}'
+   ```
+   The flow is **not** bound to the realm: other apps keep `clearance-browser`.
+3. *Clients → cartei → Advanced*: **ACR to LoA Mapping** `password` → `1`,
+   `passkey` → `2`; *Authentication flow overrides → Browser Flow* =
+   `clearance-browser-stepup`. Rollback: clear the override (cartei falls back to
+   `clearance-browser`; grants are then blocked, nothing else changes).
 4. Granters register a passkey once: account console
    (`https://id.ca-hd.de/realms/collegium/account`) → *Signing in* → *Passkey*.
-   Without one, the step-up login fails and the grant stays blocked.
+   Without one, the step-up login fails and the grant stays blocked. A step-up
+   asks password (+ OTP where configured), then the passkey.
 
 Check: grant once — Keycloak must ask for the passkey, and the grant must go
 through on the second confirm. `CARTEI_STEPUP_DEV_BYPASS=true` skips the check,
