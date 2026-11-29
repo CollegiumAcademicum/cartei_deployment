@@ -18,6 +18,14 @@ services:
     depends_on:
       - migrate
     restart: unless-stopped
+    # /version/ needs no DB or login. Host must be in ALLOWED_HOSTS, and the
+    # forwarded proto keeps SECURE_SSL_REDIRECT from answering with a redirect.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os, urllib.request as u; h = os.environ.get('ALLOWED_HOSTS', 'localhost').split(',')[0]; u.urlopen(u.Request('http://127.0.0.1:8000/version/', headers={'Host': h, 'X-Forwarded-Proto': 'https'}), timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s   # migrate + collectstatic run before gunicorn binds
 
   caddy:
     image: docker.io/library/caddy:2
@@ -28,6 +36,12 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+    # Admin API (localhost-only, host network): Caddy is up and has a config.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 networks:
   default:
