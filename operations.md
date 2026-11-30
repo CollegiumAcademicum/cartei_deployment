@@ -365,8 +365,9 @@ R=collegium
    Not bound to the realm.
 3. Client `cartei-stepup`: confidential, standard flow only, redirect URI
    `https://cartei.ca-hd.de/stepup/callback/`, PKCE `S256`, *Authentication flow
-   overrides → Browser Flow* = `passkey-only`, and an `ipaUniqueID` user-attribute
-   mapper (same as on `cartei`, ID token). Its secret goes into `.env`:
+   overrides → Browser Flow* = `passkey-only`, and a user-attribute mapper like
+   on `cartei`: user attribute `LDAP_ID` (the federation's copy of
+   `ipaUniqueID`) → claim `ipaUniqueID`, ID token only. Its secret goes into `.env`:
    ```
    OIDC_STEPUP_CLIENT_ID=cartei-stepup
    OIDC_STEPUP_CLIENT_SECRET=<Clients → cartei-stepup → Credentials>
