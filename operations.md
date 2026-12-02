@@ -102,6 +102,29 @@ cd cartei_db
 DATABASE_URL=... uv run alembic upgrade head
 ```
 
+## DB access from a workstation
+
+Postgres is only on `127.0.0.1:5432`, so external clients (PyCharm/DataGrip,
+psql) go through an SSH tunnel. The VM's `sshd_config.d/01-hardening.conf` sets
+`AllowTcpForwarding no` globally; a `Match` block at the **end** of
+`/etc/ssh/sshd_config` (added 2026-12-02, not in this repo) re-allows it for
+admins, to the DB port only:
+```
+Match Group admins
+    AllowTcpForwarding local
+    PermitOpen 127.0.0.1:5432
+```
+Keep it at the end of the main file: a `Match` block runs until the next `Match`
+or EOF, so in an early drop-in it would swallow the global settings after it.
+Verify with `sudo sshd -T -C user=<uid>,host=x,addr=10.10.0.1 | grep -iE
+"allowtcpforwarding|permitopen"` (admin: `local` / `127.0.0.1:5432`; anyone
+else: `no`).
+
+Client side: SSH tunnel to `cartei.intranet.ca-hd.de`, DB host **`127.0.0.1`**
+(not `localhost`; may resolve to `::1`), port 5432, db `cartei`. Or by hand:
+`ssh -N -L 15432:127.0.0.1:5432 cartei.intranet.ca-hd.de`. The `cartei` role
+owns everything — mark the data source read-only or use a read-only role.
+
 ## Backups
 
 Runs on the **cartei VM**. `cartei-backup.timer` fires `backup.sh` **daily at 03:30**
