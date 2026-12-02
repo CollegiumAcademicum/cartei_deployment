@@ -145,6 +145,27 @@ Manual backup: `sudo /tank/cartei/backup.sh`
 
 Self-check (age round-trip + prune logic, no DB/R2): `./test-backup.sh`
 
+### Backup size
+
+Uploaded files live **in Postgres** (`bytea`): document/proof PDFs in `file_data`,
+damage photos in `photo_data`. So the DB, and every daily dump × 90 days of
+retention, grows with uploads. That is deliberate (one consistent backup, no
+separate file store), but check the trend now and then:
+
+```sql
+SELECT relname, pg_size_pretty(pg_total_relation_size(relid)) AS size
+FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 10;
+SELECT pg_size_pretty(pg_database_size('cartei'));
+```
+```bash
+ls -lh /var/backup/cartei | tail -5   # dump size per day
+du -sh /var/backup/cartei              # local retention total
+```
+
+The CArtei mirror models defer the file columns (`DeferBlobManager`), so list
+views never load them; only the download views read the bytes. In DB clients,
+name your columns instead of `SELECT *` on these tables.
+
 ### One-time setup
 
 **1. Encryption key** — generate the keypair **on your workstation, not the server**:
