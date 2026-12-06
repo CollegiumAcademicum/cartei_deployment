@@ -276,14 +276,27 @@ How the cache stays current (`tenant.email_refreshed_at` = last confirmed agains
   LDAP by `ipaUniqueID` and refreshes `tenant.email`. No account, or LDAP down →
   the cached value is used (logged), so mail still goes out.
 - **At every login** the Keycloak `email` claim refreshes it.
-- **Edits in CArtei** (tenant page, profile setup) are **written through** to
-  FreeIPA first (`user_mod`, as `svc-cartei`); only then is the DB saved. If
-  FreeIPA refuses, the edit is rejected with an error — saving locally would be
-  undone by the next refresh.
+- **Who may edit in CArtei** (CArtei#230, `app/email_rights.py`) depends on the
+  account, looked up live by `ipaUniqueID` on the tenant page (which also
+  refreshes the cache):
+
+  | Account | Admin | Mietverwaltung | Tenant |
+  |---------|-------|----------------|--------|
+  | exists (locked counts as existing) | edits, **written through** | read-only | read-only + link to the Keycloak account page |
+  | none / deleted | edits, local only | edits, local only | — |
+  | LDAP down | edits, local only + warning | edits, local only + warning | read-only + link |
+
+  Write-through = FreeIPA first (`user_mod`, as `svc-cartei`), then the DB; if
+  FreeIPA refuses, the edit is rejected. A local edit while LDAP is down is
+  overwritten by the next refresh (the editor is told so). Profile setup shows
+  the address read-only and re-reads it on every load, so a fix on the account
+  page unblocks setup. The link target is `ACCOUNT_SELF_SERVICE_URL` (default
+  `<KEYCLOAK_REALM_URL>/account/`).
 - **Edits outside CArtei** (FreeIPA UI, Keycloak account page — the federation is
   WRITABLE) are legitimate and simply picked up by the next refresh. Do **not**
   lock `mail` self-service in FreeIPA.
-- Pages that only *display* an email show the cache (no LDAP call per page view).
+- Other pages that only *display* an email show the cache (no LDAP call per page
+  view); only the tenant page and profile setup look the account up.
 - `email_refreshed_at`-only updates write no `entity_history` row (the audit
   trigger skips updates that touch only excluded columns).
 
