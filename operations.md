@@ -1,7 +1,7 @@
 # CArtei — Operations
 
 Runbook for deploying and running CArtei. Runtime is **Podman + systemd** on
-one dedicated VM, **cartei** (`cartei.intranet.ca-hd.de`, `10.10.1.131`; moved from pod0 on 2026-11-25). Only `admins`, `cartei_admin` and `core` can log in. All commands assume the deploy dir `/tank/cartei` (symlinked `~/cartei`).
+one dedicated VM, **cartei** (`cartei.intranet.ca-hd.de`, `10.10.1.131`; moved from pod0 on 2026-11-25). SSH + sudo: FreeIPA `admins` and `cartei_sysadmins` (HBAC `allow_cartei_sysadmins`, sudo rule `cartei_sysadmins_sudo`) plus local `core`. sshd enforces the same set via `AllowGroups admins cartei_sysadmins core` in `/etc/ssh/sshd_config.d/01-hardening.conf` (not in this repo). The CArtei app group `cartei_admin` is nested in `cartei_sysadmins`, so CArtei admins get SSH + sudo; extra shell-only admins go directly into `cartei_sysadmins`. All commands assume the deploy dir `/tank/cartei` (symlinked `~/cartei`).
 
 ## Architecture
 
