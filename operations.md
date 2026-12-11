@@ -218,7 +218,7 @@ age -d -i cartei-backup-key.txt restore.sql.gz.age | gunzip \
 
 Login is OIDC against Keycloak, realm `collegium` (`https://id.ca-hd.de/realms/collegium`),
 which federates FreeIPA. CArtei never sees a password. LDAP is still used by the
-read-only `service_cartei` bind for member lookups (admin portal sync, AG-Abfragen)
+read-only `cartei-bind` bind for member lookups (admin portal sync, AG-Abfragen)
 and by provisioning — not for login.
 
 Identity is FreeIPA's **`ipaUniqueID`** (claim of the same name): a login finds
@@ -286,7 +286,7 @@ How the cache stays current (`tenant.email_refreshed_at` = last confirmed agains
   | none / deleted | edits, local only | edits, local only | — |
   | LDAP down | edits, local only + warning | edits, local only + warning | read-only + link |
 
-  Write-through = FreeIPA first (`user_mod`, as `svc-cartei`), then the DB; if
+  Write-through = FreeIPA first (`user_mod`, as `cartei_user_management`), then the DB; if
   FreeIPA refuses, the edit is rejected. A local edit while LDAP is down is
   overwritten by the next refresh (the editor is told so). Profile setup shows
   the address read-only and re-reads it on every load, so a fix on the account
@@ -313,12 +313,12 @@ the DB row via the "Intranet-Account anlegen" button (CArtei → IPA JSON-RPC,
 
 ```
 IPA_SERVER=ipa.intranet.ca-hd.de
-IPA_PROVISION_USER=svc-cartei
+IPA_PROVISION_USER=cartei_user_management
 IPA_PROVISION_PASSWORD=...
 IPA_VERIFY_SSL=true
 ```
 
-The `svc-cartei` service account must get a **least-privilege** role — **not** the
+The `cartei_user_management` service account must get a **least-privilege** role — **not** the
 stock "User Administrators" privilege, which also grants password resets, SSH-key
 management and full `user-mod`. CArtei only needs to add users and write `mail`:
 
@@ -329,27 +329,27 @@ management and full `user-mod`. CArtei only needs to add users and write `mail`:
 # Managed-Entries definition -> built-in "System: Read UPG Definition"
 #   (without it: "Insufficient access: Could not read UPG Definition originfilter")
 # ...and adds the user to the default group (ipausers), writing its member attr
-#   -> built-in "System: Add user to default group"
+#   -> built-in "System: Add User to default group"
 #   (without it: "Insufficient 'write' privilege to the 'member' attribute of
 #    entry 'cn=ipausers,...'")
 # user-add --random also SETS a password -> needs "System: Change User password"
 #   (without it the user entry is created but the call errors on the password
 #    step: account exists, CArtei never links it, no welcome mail)
 # write ONLY the mail attribute (CArtei -> FreeIPA email write-through on edit)
-ipa permission-add 'CArtei: Modify user mail' --type=user --attrs=mail --right=write
+ipa permission-add 'CArtei Modify user mail' --type=user --attrs=mail --right=write
 
-ipa privilege-add 'CArtei Provisioning'
-ipa privilege-add-permission 'CArtei Provisioning' \
+ipa privilege-add 'CArtei User Provisioning'
+ipa privilege-add-permission 'CArtei User Provisioning' \
   --permissions='System: Add Users' \
   --permissions='System: Read UPG Definition' \
-  --permissions='System: Add user to default group' \
+  --permissions='System: Add User to default group' \
   --permissions='System: Change User password' \
-  --permissions='CArtei: Modify user mail'
-ipa role-add 'CArtei Provisioner'
-ipa role-add-privilege 'CArtei Provisioner' --privileges='CArtei Provisioning'
-# svc-cartei is a dedicated FreeIPA *user* (password auth, IPA JSON-RPC login) —
+  --permissions='CArtei Modify user mail'
+ipa role-add 'CArtei User Provisioner'
+ipa role-add-privilege 'CArtei User Provisioner' --privileges='CArtei User Provisioning'
+# cartei_user_management is a dedicated FreeIPA *user* (password auth, IPA JSON-RPC login) —
 # a separate identity from the read-only LDAP bind account. Not a host/service.
-ipa role-add-member  'CArtei Provisioner' --users=svc-cartei
+ipa role-add-member  'CArtei User Provisioner' --users=cartei_user_management
 ```
 
 NOT granted (deliberately): `System: Modify Users`, `System: Manage User SSH Public
@@ -363,20 +363,13 @@ the tenant must change it on first login; CArtei receives it for onboarding deli
 ### Confidentiality clearance grant (CArtei#65)
 
 Approving a Vertraulichkeitserklärung can add the tenant to the FreeIPA group
-`confidentiality_clearance` (= `LDAP_REQUIRE_GROUP`). `svc-cartei` does this via
-IPA JSON-RPC (`group_add_member` / `group_remove_member`), so it needs write on the
-`member` attribute of **that one group only**:
+`confidentiality_clearance` (= `LDAP_REQUIRE_GROUP`). `cartei_user_management` does this via
+IPA JSON-RPC (`group_add_member` / `group_remove_member`), as a FreeIPA
+**member manager** of that one group (write on its `member` attribute, nothing else):
 
 ```bash
-ipa permission-add 'CArtei Manage Clearance Members' \
-  --right=write --attrs=member \
-  --target='cn=confidentiality_clearance,cn=groups,cn=accounts,dc=intranet,dc=ca-hd,dc=de'
-ipa privilege-add-permission 'CArtei Provisioning' \
-  --permissions='CArtei Manage Clearance Members'
+ipa group-add-member-manager confidentiality_clearance --users=cartei_user_management
 ```
-
-(`--type` and `--target` conflict in some versions, hence the single-group
-`--target`; verify the syntax with `ipa permission-add --help` on the server.)
 
 Who may grant: create the FreeIPA group `cartei_grant_confidentiality_clearance`,
 add the granters, and make sure the Keycloak `groups` claim carries it. Env var
@@ -452,27 +445,33 @@ sudo rm -f /etc/systemd/system/cartei-drift-check.{service,timer} && sudo system
 
 ### AG/INI self-service (dashboard "Meine AGs")
 
-Users join and leave `ag.*` / `in.*` groups themselves from the dashboard.
-`svc-cartei` writes `member` of those groups only:
+Users join and leave `ag.*` / `in.*` groups themselves from the dashboard, and
+AG members add/remove members during an open engagement check (CArtei#36).
+`cartei_user_management` is a FreeIPA **member manager** of each of those groups
+(write on `member`, nothing else) — opt-in per group, so a group it doesn't manage
+is refused by FreeIPA itself:
 
 ```bash
-ipa permission-add 'CArtei Manage AG Members' \
-  --right=write --attrs=member \
-  --type=group \
-  --filter='(|(cn=ag.*)(cn=in.*))'
-ipa privilege-add-permission 'CArtei Provisioning' \
-  --permissions='CArtei Manage AG Members'
+# all existing AG/INI groups
+for g in $(ipa group-find --sizelimit=0 --pkey-only | awk '/Group name: (ag|in)\./{print $3}'); do
+  ipa group-add-member-manager "$g" --users=cartei_user_management
+done
 ```
 
-Check as `svc-cartei` (`kinit svc-cartei`): `ipa group-add-member ag.<x> --users=<test>`
-works, the same on a `gr.*` group or `admins` is refused.
+**New AG/INI group → also run** `ipa group-add-member-manager <cn> --users=cartei_user_management`,
+or CArtei's join/leave/remove for it fails with an IPA error.
+List what it manages: `ipa group-find --membermanager-users=cartei_user_management --pkey-only`.
 
-FreeIPA can only scope *which groups*, not *which user*: "only your own
-membership" and "never a rights group" are CArtei checks. Therefore:
+Check as `cartei_user_management` (`kinit cartei_user_management`):
+`ipa group-add-member ag.<x> --users=<test>` works, the same on a `gr.*` group or
+`admins` is refused.
 
-- **Never give a rights group an `ag.`/`in.` name.** CArtei refuses any group named
-  in a `CARTEI_*_GROUP`, `LDAP_REQUIRE_GROUP` or `TENANT_GROUP_*` setting anyway,
-  but FreeIPA would let svc-cartei write it.
+FreeIPA scopes *which groups*, not *which user*: "only your own membership" and
+"never a rights group" are CArtei checks. Therefore:
+
+- **Never make `cartei_user_management` member manager of a rights group.** CArtei
+  refuses any group named in a `CARTEI_*_GROUP`, `LDAP_REQUIRE_GROUP` or
+  `TENANT_GROUP_*` setting anyway, as a second line.
 - **Keycloak LDAP federation cache** must stay `MAX_LIFESPAN` with a short lifespan
   (1000 ms), or the 15-min silent re-check can revert a self-service change from a
   stale `memberOf`.
@@ -481,6 +480,17 @@ membership" and "never a rights group" are CArtei checks. Therefore:
   "FreeIPA meldet die Änderung, aber …".
 
 Every join/leave is logged in the append-only `ag_membership_event` table.
+
+**Migrated 2026-12-11** from the old custom permissions `Manage AG INI Members` and
+`edit_confidentiality_assignments` (checked as `cartei_user_management`: ag/in and
+clearance writes work, `admins`/`gr.cluster` refused). For reference, the cleanup was:
+
+```bash
+ipa privilege-remove-permission 'CArtei User Provisioning' \
+  --permissions='Manage AG INI Members' --permissions='edit_confidentiality_assignments'
+ipa permission-del 'Manage AG INI Members'
+ipa permission-del 'edit_confidentiality_assignments'
+```
 
 ## Impersonation access
 

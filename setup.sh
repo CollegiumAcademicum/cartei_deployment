@@ -88,5 +88,5 @@ echo "       cd $SRV_DIR && podman compose pull && systemctl start $SERVICE_NAME
 echo ""
 echo "  After that, the service auto-starts at every boot."
 echo ""
-echo "  For tenant-account provisioning, create the 'CArtei Provisioner' IPA role"
-echo "  and the svc-cartei user, then set the IPA_* values in .env (see operations.md)."
+echo "  For tenant-account provisioning, create the 'CArtei User Provisioner' IPA role"
+echo "  and the cartei_user_management user, then set the IPA_* values in .env (see operations.md)."
