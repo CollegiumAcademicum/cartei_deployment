@@ -481,10 +481,9 @@ FreeIPA scopes *which groups*, not *which user*: "only your own membership" and
 
 Every join/leave is logged in the append-only `ag_membership_event` table.
 
-**Migration from the old filter permissions** (until 2026-12 the AG and clearance
-writes were custom permissions `Manage AG INI Members` and
-`edit_confidentiality_assignments` in the privilege): run the member-manager
-commands above, check as `cartei_user_management`, then drop the old ones:
+**Migrated 2026-12-11** from the old custom permissions `Manage AG INI Members` and
+`edit_confidentiality_assignments` (checked as `cartei_user_management`: ag/in and
+clearance writes work, `admins`/`gr.cluster` refused). For reference, the cleanup was:
 
 ```bash
 ipa privilege-remove-permission 'CArtei User Provisioning' \
