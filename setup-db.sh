@@ -72,6 +72,9 @@ mkdir -p data/postgres
 # read/exec — cartei-backup.service reads .env and execs backup.sh directly.
 # Relabel .env as etc_t (readable) and *.sh as bin_t (executable). Re-run this
 # script (or `restorecon -Rv $SRV_DIR`) after a git pull that adds files.
+# On the production VM /tank/cartei is a virtiofs share mounted with a fixed
+# context=container_file_t (see operations.md, "Storage"); there these labels
+# don't apply and are not needed: the backup unit runs backup.sh via bash.
 if command -v semanage >/dev/null 2>&1 && command -v restorecon >/dev/null 2>&1; then
     info "Applying SELinux file contexts..."
     semanage fcontext -a -t etc_t "$SRV_DIR/\.env"       2>/dev/null || true  # ignore: rule exists

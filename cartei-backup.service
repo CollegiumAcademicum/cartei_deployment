@@ -7,4 +7,8 @@ Requires=cartei-db.service
 Type=oneshot
 EnvironmentFile=/tank/cartei/.env
 WorkingDirectory=/tank/cartei
-ExecStart=/tank/cartei/backup.sh
+# Run via bash instead of exec'ing the script: on the virtiofs share (tank-cartei.mount,
+# context=container_file_t) every file has one fixed SELinux label, so backup.sh can't be
+# labelled bin_t and systemd may not exec it directly (status=203/EXEC). bash (shell_exec_t)
+# reading the script works there and on a local disk alike.
+ExecStart=/usr/bin/bash /tank/cartei/backup.sh

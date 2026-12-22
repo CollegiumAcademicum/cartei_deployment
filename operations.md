@@ -54,6 +54,34 @@ echo "$GHCR_PAT" | podman login ghcr.io -u <github-user> --password-stdin
 (`$GHCR_PAT` = a classic PAT with `read:packages`). Making the packages public
 in the org's package settings removes this step.
 
+## Storage
+
+Since 2026-12-22 `/tank/cartei` (the whole deploy dir: compose files, `.env`,
+`data/postgres`, `data/caddy`, `certs`) is **not on the VM disk** but a virtiofs
+share from the Proxmox host: ZFS dataset `tank/encrypted/vms/cartei` (encrypted,
+aes-256-gcm, replicated with syncoid to the backup NUC), dir mapping `cartei_mount`,
+attached to VM 131 as `virtiofs0`. Before that it was a plain directory on the VM
+disk (pve0 `rpool`).
+
+In the VM:
+- `/etc/systemd/system/tank-cartei.mount` mounts it at `/tank/cartei` with
+  `Options=context="system_u:object_r:container_file_t:s0"`. SELinux is enforcing,
+  and the share has no per-file labels, so every file gets this one label. Containers
+  can use it (the `:z` volume flags are then no-ops), and systemd reads `.env` fine.
+- Drop-in `10-tank-cartei.conf` with `RequiresMountsFor=/tank/cartei` for
+  `cartei`, `cartei-db`, `cartei-backup`, `cartei-update` and `cartei-vision`, so
+  nothing starts on an empty directory if the share is missing.
+- Use **one flat dataset**, no child datasets: children show up in the guest as
+  separate virtiofs submounts without the `context=` label (`unlabeled_t`), and
+  containers get "Permission denied".
+- Scripts on the share can't be exec'd by systemd directly (they can't be `bin_t`).
+  Run them via an interpreter, as `cartei-backup.service` does (`bash backup.sh`).
+
+After a reboot of the Proxmox host, `tank/encrypted` must be unlocked by hand.
+Until then the share is missing and CArtei stays down (by design, via
+`RequiresMountsFor`). Afterwards: `sudo systemctl start tank-cartei.mount
+cartei-db.service cartei.service`, or reboot the VM.
+
 ## Initial setup
 
 Both scripts are idempotent, clone/update the repo into `/tank/cartei`, and are
@@ -141,7 +169,7 @@ pg_dump → gzip → age -r $AGE_RECIPIENT → /var/backup/cartei/<ts>.sql.gz.ag
 - Local retention: `BACKUP_RETENTION_DAYS` (default 90). Remote retention: an R2
   **bucket lifecycle rule** (below) — the script does not prune R2.
 
-Manual backup: `sudo /tank/cartei/backup.sh`
+Manual backup: `sudo bash /tank/cartei/backup.sh`
 
 Self-check (age round-trip + prune logic, no DB/R2): `./test-backup.sh`
 
