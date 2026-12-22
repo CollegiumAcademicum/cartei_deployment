@@ -21,7 +21,7 @@ POSTGRES_USER="${POSTGRES_USER:-cartei}"
 POSTGRES_DB="${POSTGRES_DB:-cartei}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-90}"
 AGE_RECIPIENT="${AGE_RECIPIENT:-}"   # age public key; required
-R2_REMOTE="${R2_REMOTE:-}"           # rclone remote+bucket, e.g. r2:cartei-backups; empty = local only
+R2_REMOTE="${R2_REMOTE:-}"           # rclone remote+bucket, e.g. r2:cartei-db-backup; empty = local only
 
 info() { echo "[backup] $*"; }
 warn() { echo "[backup] WARNING: $*" >&2; }

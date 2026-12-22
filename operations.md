@@ -229,7 +229,7 @@ Verify after the first run:
 ```bash
 ls -lh /var/backup/cartei/
 sudo journalctl -u cartei-backup.service --no-pager | tail
-rclone ls r2:cartei-backups
+rclone ls r2:cartei-db-backup
 ```
 
 ### Restore
@@ -237,7 +237,7 @@ rclone ls r2:cartei-backups
 Fetch the dump (from R2 or local), then decrypt with the **offline private key** and
 pipe into psql:
 ```bash
-rclone copyto r2:cartei-backups/2026-08-09_033000.sql.gz.age ./restore.sql.gz.age   # or use a local file
+rclone copyto r2:cartei-db-backup/2026-08-09_033000.sql.gz.age ./restore.sql.gz.age   # or use a local file
 age -d -i cartei-backup-key.txt restore.sql.gz.age | gunzip \
   | podman exec -i cartei_postgres_1 psql -U cartei cartei
 ```
