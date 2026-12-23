@@ -121,7 +121,7 @@ sudo podman logs -f cartei_postgres_1
 
 Every container logs to **journald** on the VM (`logging: driver: journald` in the
 compose files). The journal is persistent with a **size cap only**
-(`SystemMaxUse=200M`, ca_intranet `deploy/cartei/90-cartei-journald.conf`): the
+(`SystemMaxUse=900M`, ca_intranet `deploy/cartei/90-cartei-journald.conf`): the
 local copy is a buffer. The long-term store is **Loki on the monitoring VM**, fed
 by Alloy from the journal (ca_intranet#33, #35), with no size or time limit for
 now. Until Loki runs, the VM journal is the only copy.
@@ -129,7 +129,7 @@ now. Until Loki runs, the VM journal is the only copy.
 Keep the journal for real events: health checks run every 60 s (each run is a
 line), gunicorn skips `/version`, and the Podman API that Beszel polls logs
 warnings only (ca_intranet `deploy/cartei/podman-api-quiet.conf`). Before that,
-200M held about two days. `journalctl --disk-usage` and the oldest entry tell how
+200M held about two days (the cap is 900M since 2026-12-23). `journalctl --disk-usage` and the oldest entry tell how
 far back it reaches.
 
 Lines are **logfmt** (CArtei#249); journald adds the timestamp:
@@ -149,7 +149,7 @@ append-only DB tables (`user_session`, `impersonation_event`, …), not in the l
 sudo journalctl CONTAINER_NAME=cartei_app_1 --since -24h | grep ' logger=app\.'       # app lines only
 sudo journalctl CONTAINER_NAME=cartei_app_1 | grep 'event=file_access .*tenant=12 '    # who opened tenant 12's files
 sudo journalctl CONTAINER_NAME=cartei_app_1 --since today | grep event=permission_denied
-sudo journalctl --disk-usage                                                         # cap: 200M
+sudo journalctl --disk-usage                                                         # cap: 900M
 sudo journalctl -u cartei-vision.service --no-pager | tail                           # nightly vision run
 ```
 
