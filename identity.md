@@ -41,6 +41,18 @@ ipa group-add cartei_oeffentlichkeit --desc="CArtei: AG Öffentlichkeit reads Ph
 ipa group-add-member cartei_oeffentlichkeit --users=<uid>[,<uid>...]
 ```
 
+**AG Werkstatt (CArtei#255):** members of `cartei_werkstatt` (`CARTEI_WERKSTATT_GROUP`)
+edit room furniture (Ausstattung) and see/fix room and WG damages, nothing else.
+Like Öffentlichkeit a dedicated group, not `ag.werkstatt`. One-time setup:
+
+```bash
+ipa group-add cartei_werkstatt --desc="CArtei: AG Werkstatt edits Ausstattung, sees/fixes damages"
+ipa group-add-member cartei_werkstatt --users=<uid>[,<uid>...]
+```
+
+`manage.py check` fails (`cartei.E001`) if a role maps to a group login can never
+sync, so a new rights group without its `CARTEI_*_GROUP` setting is caught early.
+
 **Permissions are re-checked every 15 minutes** (CArtei#69, `SessionRefresh` +
 `OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS`): the next page load after that silently
 re-authenticates against Keycloak (`prompt=none`), which re-runs the login sync —
