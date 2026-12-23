@@ -126,6 +126,12 @@ local copy is a buffer. The long-term store is **Loki on the monitoring VM**, fe
 by Alloy from the journal (ca_intranet#33, #35), with no size or time limit for
 now. Until Loki runs, the VM journal is the only copy.
 
+Keep the journal for real events: health checks run every 60 s (each run is a
+line), gunicorn skips `/version`, and the Podman API that Beszel polls logs
+warnings only (ca_intranet `deploy/cartei/podman-api-quiet.conf`). Before that,
+200M held about two days. `journalctl --disk-usage` and the oldest entry tell how
+far back it reaches.
+
 Lines are **logfmt** (CArtei#249); journald adds the timestamp:
 
 | Logger | Example | Meaning |
