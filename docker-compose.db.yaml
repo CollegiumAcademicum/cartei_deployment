@@ -11,6 +11,6 @@ services:
       driver: journald   # like docker-compose.yaml: Alloy ships the journal
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cartei"]
-      interval: 5s
+      interval: 60s   # each run is a journal line; nothing waits on this status (CArtei#249)
       timeout: 5s
       retries: 5

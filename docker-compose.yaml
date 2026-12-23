@@ -29,7 +29,7 @@ services:
     # forwarded proto keeps SECURE_SSL_REDIRECT from answering with a redirect.
     healthcheck:
       test: ["CMD", "python3", "-c", "import os, urllib.request as u; h = os.environ.get('ALLOWED_HOSTS', 'localhost').split(',')[0]; u.urlopen(u.Request('http://127.0.0.1:8000/version/', headers={'Host': h, 'X-Forwarded-Proto': 'https'}), timeout=5)"]
-      interval: 30s
+      interval: 60s
       timeout: 10s
       retries: 3
       start_period: 90s   # migrate + collectstatic run before gunicorn binds
@@ -47,7 +47,7 @@ services:
     # Admin API (localhost-only, host network): Caddy is up and has a config.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
-      interval: 30s
+      interval: 60s
       timeout: 5s
       retries: 3
 
