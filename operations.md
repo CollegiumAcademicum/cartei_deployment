@@ -255,7 +255,19 @@ the tenant by `intranet_uuid`, creates it on first login, and follows uid rename
 not in `LDAP_REQUIRE_GROUP` (`confidentiality_clearance`), or an existing tenant
 has the same uid but a different uuid (fix: relink on the tenant page, admin only).
 Rights groups are matched by the **cn** of the `CARTEI_*_GROUP` DNs against the
-`groups` claim.
+`groups` claim. A group without an `ag.`/`gr.`/`in.` prefix reaches CArtei **only**
+through such a setting: naming it in `TENANT_GROUP_*` alone is not enough.
+
+**AG Öffentlichkeit (CArtei#242):** members of `cartei_oeffentlichkeit`
+(`CARTEI_OEFFENTLICHKEIT_GROUP`) see every tenant's Photoerlaubnis pill and may
+read/download the Photoerlaubnis PDF, no other document type, no upload/revoke.
+Keep it a dedicated group with the AG's responsible members, not
+`ag.oeffentlichkeit` (self-joinable through CArtei). One-time setup (FreeIPA admin):
+
+```bash
+ipa group-add cartei_oeffentlichkeit --desc="CArtei: AG Öffentlichkeit reads Photoerlaubnisse"
+ipa group-add-member cartei_oeffentlichkeit --users=<uid>[,<uid>...]
+```
 
 **Permissions are re-checked every 15 minutes** (CArtei#69, `SessionRefresh` +
 `OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS`): the next page load after that silently
