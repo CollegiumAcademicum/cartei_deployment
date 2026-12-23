@@ -2,11 +2,17 @@
 # container name over cartei_default (created by cartei-db.service). The app
 # listens on 127.0.0.1:8000 only; Caddy runs on the host network so the VM's
 # firewalld zone filters 80/443 (ports published by podman would bypass it).
+# Every container logs to journald (not k8s-file), from where Alloy ships the
+# journal to Loki on the monitoring VM (ca_intranet#35). See operations.md, Logs.
+x-logging: &logging
+  driver: journald
+
 services:
   migrate:
     image: ghcr.io/collegiumacademicum/cartei-db:latest
     env_file: .env
     restart: on-failure
+    logging: *logging
 
   app:
     image: ghcr.io/collegiumacademicum/cartei-web:latest
@@ -18,6 +24,7 @@ services:
     depends_on:
       - migrate
     restart: unless-stopped
+    logging: *logging
     # /version/ needs no DB or login. Host must be in ALLOWED_HOSTS, and the
     # forwarded proto keeps SECURE_SSL_REDIRECT from answering with a redirect.
     healthcheck:
@@ -36,6 +43,7 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+    logging: *logging
     # Admin API (localhost-only, host network): Caddy is up and has a config.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
