@@ -110,8 +110,10 @@ first certificate request succeeds.
 
 ```bash
 systemctl status cartei.service        # or cartei-db.service
-bash ~/cartei/start.sh                  # pull images + start
-bash ~/cartei/stop.sh                   # stop
+bash ~/cartei/start.sh                  # pull app images + start the app
+bash ~/cartei/stop.sh                   # stop the app
+bash ~/cartei/start-db.sh               # start Postgres, wait until ready, run cartei_vision once
+bash ~/cartei/stop-db.sh                # stop Postgres (stop the app first)
 sudo podman logs -f cartei_app_1       # app logs (containers are root's: use sudo)
 sudo podman logs -f cartei_postgres_1
 ```
