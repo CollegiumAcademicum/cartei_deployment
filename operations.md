@@ -45,10 +45,9 @@ admin session list shows `10.10.0.12` for every session — the real client IP i
 lost at the ingress and no app behind it can recover it.
 
 This is cosmetic only (the IP is never used for auth). Recovering real client
-IPs would require enabling the **PROXY protocol** on the shared ingress stream
-server, which applies to *every* service it fronts (office, cloud, mattermost,
-gitlab, …) and would break any backend not configured to accept it — an
-org-wide change, not a cartei one. Until then, use **User-Agent** (which does
+IPs needs the **PROXY protocol** on the shared ingress, enabled host by host
+(ca_intranet#34). Then cartei's Caddy logs the real IP in its own access log;
+the app still doesn't log IPs. Until then, use **User-Agent** (which does
 pass through, decrypted at Caddy) plus login time to tell sessions
 apart.
 
@@ -120,18 +119,33 @@ sudo podman logs -f cartei_postgres_1
 
 ## Logs
 
-Everything logs to **stdout**: gunicorn (one access line per request, without
-the user) and Django/app (`<time> <LEVEL> <logger> <message>`, `app.*` at INFO).
-Podman collects it; destination and retention are still open (CArtei#249).
+Every container logs to **journald** on the VM (`logging: driver: journald` in the
+compose files). The journal is persistent with a **size cap only**
+(`SystemMaxUse=200M`, ca_intranet `deploy/cartei/90-cartei-journald.conf`): the
+local copy is a buffer. The long-term store is **Loki on the monitoring VM**, fed
+by Alloy from the journal (ca_intranet#33, #35), with no size or time limit for
+now. Until Loki runs, the VM journal is the only copy.
+
+Lines are **logfmt** (CArtei#249); journald adds the timestamp:
+
+| Logger | Example | Meaning |
+|--------|---------|---------|
+| `gunicorn.access` | `event=request method=GET path="/tenants/12/" status=200 bytes=5120 ms=41 ua="…"` | one line per request: path without query string, no client IP, health checks on `/version` skipped |
+| `app.access` | `event=file_access user=ada kind=document type=sepa_lastschriftmandat tenant=12 doc=40` | who opened which file (CArtei#253); `as=` while impersonating; ids only, never file names |
+| `app.security` | `event=permission_denied user=ada method=GET path=/admin/permissions/` | every 403 |
+| `app.auth` | `event=groups_changed user=ada added=cartei_werkstatt removed=-` | rights gained/lost at the group sync |
+| `app.*`, `django` | `level=ERROR logger=…` | errors, provisioning, LDAP |
+
+Logins, sessions, impersonation, clearance and AG membership changes are in the
+append-only DB tables (`user_session`, `impersonation_event`, …), not in the log.
 
 ```bash
-sudo podman logs --since 24h cartei_app_1 2>&1 | grep ' app\.'           # app lines only
-sudo podman logs cartei_app_1 2>&1 | grep 'file_access .*tenant=12 '       # who opened tenant 12's files
-sudo journalctl -u cartei-vision.service --no-pager | tail                # nightly vision run
+sudo journalctl CONTAINER_NAME=cartei_app_1 --since -24h | grep ' logger=app\.'       # app lines only
+sudo journalctl CONTAINER_NAME=cartei_app_1 | grep 'event=file_access .*tenant=12 '    # who opened tenant 12's files
+sudo journalctl CONTAINER_NAME=cartei_app_1 --since today | grep event=permission_denied
+sudo journalctl --disk-usage                                                         # cap: 200M
+sudo journalctl -u cartei-vision.service --no-pager | tail                           # nightly vision run
 ```
-
-`file_access` lines (CArtei#253) name the real login (`user=`), the impersonated
-account while impersonating (`as=`), and ids only, never file names.
 
 ## Updates
 
