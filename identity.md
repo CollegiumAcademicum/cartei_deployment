@@ -84,6 +84,12 @@ One-time Keycloak setup (admin console, realm `collegium`):
 5. Verify: **Clients → cartei → Client scopes → Evaluate**, pick a user → *Generated user info*
    must contain `preferred_username`, `ipaUniqueID` and `groups` (incl. `confidentiality_clearance`).
 
+**Staging** has its own client `cartei-staging`: repeat steps 2, 3 and 5 with
+Valid redirect URIs `https://cartei-staging.ca-hd.de/oidc/callback/`, Valid post logout
+redirect URIs `https://cartei-staging.ca-hd.de/`, Web origins `https://cartei-staging.ca-hd.de`,
+and put the secret into `/tank/cartei-staging/staging/.env`. There is no step-up client:
+staging can't grant clearance.
+
 ## Email: FreeIPA is the source of truth
 
 Decided 2026-10-30 (CArtei#70), replacing the earlier "DB is SSOT" model and its

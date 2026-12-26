@@ -20,6 +20,7 @@ and its own Caddy, run by **Podman Compose + systemd**. Part of the
 | `cartei-update.{service,timer}` | Nightly image pull + restart (04:00) |
 | `cartei-backup.{service,timer}`, `backup.sh`, `test-backup.sh` | Nightly encrypted backup to Cloudflare R2 (03:30) |
 | `cartei-vision.{container,timer}`, `vision.env.example` | Nightly enrollment-proof verification (04:30) |
+| `setup-staging.sh`, `staging/` | Staging: the `test` branch with made-up data ([Staging](operations.md#staging)) |
 | `start.sh`, `stop.sh`, `start-db.sh`, `stop-db.sh` | Manual start/stop |
 | `Caddyfile`, `certs/`, `data/` | TLS proxy config and state |
 

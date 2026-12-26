@@ -4,3 +4,5 @@ rclone.conf
 *-key.txt
 .idea/
 data/caddy/
+staging/data/
+staging/.env

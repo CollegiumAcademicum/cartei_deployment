@@ -1,0 +1,10 @@
+[Unit]
+Description=Update CArtei staging when a new :test image exists
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/tank/cartei-staging/staging
+ExecStart=/usr/bin/bash update.sh
+# Runs every 2 minutes: keep the routine start/stop lines out of the journal.
+LogLevelMax=notice
