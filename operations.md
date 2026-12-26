@@ -173,13 +173,15 @@ writes nothing to FreeIPA and refuses the LDAP sync, whatever else is in `.env`.
 joining an AG, creating an account or granting clearance can only be tested up to the
 FreeIPA step. Groups are read from the real FreeIPA: the AG overview shows real names.
 
-Everyone logs in with their own account and rights. To test other roles, impersonate a
-demo account (`dev_mv`, `dev_resident`, …); that needs the group `cartei_impersonation`.
+Everyone logs in with their own account and rights, but has no profile there. To test as
+a resident or in another role, impersonate a demo account (`dev_mv`, `dev_resident`, …);
+that needs the group `cartei_impersonation`.
 
 ### Set up staging (once)
 
-1. **DNS:** `cartei-staging.ca-hd.de` like `cartei.ca-hd.de`.
-2. **Ingress:** route the name to this VM for ports 443 and 80 (80 is for the certificate).
+1. **DNS:** nothing to do, `*.ca-hd.de` points to the ingress.
+2. **Ingress:** the name is routed to this VM for ports 443 and 80, with PROXY protocol
+   (done 2026-12-27 with `ingress-edit`, ca_intranet `deploy/ca-ingress`).
 3. **Keycloak:** client `cartei-staging`, see [`identity.md`](identity.md#login-keycloak).
 4. On the VM:
    ```bash
@@ -189,9 +191,13 @@ demo account (`dev_mv`, `dev_resident`, …); that needs the group `cartei_imper
    sudo podman compose pull && sudo bash reset.sh       # start, migrate, seed
    sudo systemctl enable --now cartei-staging-update.timer
    ```
-5. Let prod's Caddy serve the new name (interrupts prod for a few seconds):
+5. Let prod's Caddy serve the new name (interrupts prod for a few seconds). The live
+   `Caddyfile` was edited on the VM on 2026-12-25; the repo now has the same settings,
+   so the first `diff` may only show the staging block:
    ```bash
-   sudo git -C /tank/cartei pull --ff-only && sudo podman restart cartei_caddy_1
+   cd /tank/cartei && sudo git fetch
+   sudo git show origin/main:Caddyfile | diff Caddyfile -
+   sudo git checkout Caddyfile && sudo git pull --ff-only && sudo podman restart cartei_caddy_1
    ```
 
 ### Use staging

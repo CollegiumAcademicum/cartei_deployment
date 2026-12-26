@@ -1,12 +1,41 @@
 {
+	# Access log for Grafana (ca_intranet#34), without headers, query strings and tokens
+	log default {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+				user_id delete
+				request>uri multi_regexp {
+					regexp "(\?|%3[Ff]).*" ""
+					regexp "[A-Za-z0-9_-]{24,}" "_"
+				}
+			}
+		}
+	}
+	# Real client address from ca-ingress (PROXY protocol). Connections without it still work.
+	servers :443 {
+		listener_wrappers {
+			proxy_protocol {
+				timeout 2s
+				allow 10.10.0.12/32
+			}
+			tls
+		}
+	}
 	email it@ca-hd.de
 }
 
 cartei.ca-hd.de {
+	log
 	reverse_proxy 127.0.0.1:8000
 }
 
 # Staging (staging/docker-compose.yaml)
 cartei-staging.ca-hd.de {
+	log
 	reverse_proxy 127.0.0.1:8001
 }

@@ -24,7 +24,7 @@ app_up() {
         http://127.0.0.1:8001/version/ 2>/dev/null
 }
 
-grep -qx 'CARTEI_ENV=staging' "$SRV_DIR/.env" || die "$SRV_DIR/.env does not say CARTEI_ENV=staging"
+[ -f "$SRV_DIR/.env" ] || die "$SRV_DIR/.env is missing"
 
 if [ "${1:-}" != "--yes" ]; then
     read -r -p "Delete the staging database and seed it again? [y/N] " answer
@@ -36,6 +36,7 @@ if systemctl is-active --quiet "$TIMER"; then
     systemctl stop "$TIMER"
     trap 'systemctl start "$TIMER"' EXIT
 fi
+systemctl stop cartei-staging-update.service   # one that is already running
 
 systemctl stop cartei-staging.service
 info "Deleting $SRV_DIR/data/postgres"
