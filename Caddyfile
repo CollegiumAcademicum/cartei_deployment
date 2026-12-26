@@ -5,3 +5,8 @@
 cartei.ca-hd.de {
 	reverse_proxy 127.0.0.1:8000
 }
+
+# Staging (staging/docker-compose.yaml)
+cartei-staging.ca-hd.de {
+	reverse_proxy 127.0.0.1:8001
+}

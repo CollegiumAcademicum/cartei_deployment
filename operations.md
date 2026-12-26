@@ -7,7 +7,7 @@ Login, FreeIPA groups, the `cartei_user_management` service account, clearance
 grant and impersonation: [`identity.md`](identity.md).
 
 - [Architecture](#architecture) · [Storage](#storage) · [Initial setup](#initial-setup) · [Day-to-day](#day-to-day) · [Logs](#logs)
-- [Updates](#updates) · [DB migrations](#db-migrations) · [DB access from a workstation](#db-access-from-a-workstation) · [Backups](#backups)
+- [Staging](#staging) · [Updates](#updates) · [DB migrations](#db-migrations) · [DB access from a workstation](#db-access-from-a-workstation) · [Backups](#backups)
 - [cartei_vision](#cartei_vision-enrollment-proof-auto-verification)
 
 ## Architecture
@@ -152,6 +152,60 @@ sudo journalctl CONTAINER_NAME=cartei_app_1 --since today | grep event=permissio
 sudo journalctl --disk-usage                                                         # cap: 900M
 sudo journalctl -u cartei-vision.service --no-pager | tail                           # nightly vision run
 ```
+
+## Staging
+
+`https://cartei-staging.ca-hd.de` runs the `test` branches of CArtei and cartei_db
+with made-up data, on the same VM as prod. How a change gets from `test` to prod:
+[conventions §12](https://github.com/CollegiumAcademicum/cartei_project/blob/main/docs/conventions.md#12-git-and-pull-requests).
+
+| | Prod | Staging |
+|---|---|---|
+| Directory | `/tank/cartei` | `/tank/cartei-staging/staging` (VM disk, own clone of this repo) |
+| Images | `:latest` | `:test` |
+| Units | `cartei-db`, `cartei` | `cartei-staging` (Postgres, migrate, app) |
+| App port | `127.0.0.1:8000` | `127.0.0.1:8001` |
+| Updated | 04:00 | when a new image exists, checked every 2 minutes |
+| Backup, vision | yes | no |
+
+Prod's Caddy serves both host names. With `CARTEI_ENV=staging` the app sends no mail,
+writes nothing to FreeIPA and refuses the LDAP sync, whatever else is in `.env`. So
+joining an AG, creating an account or granting clearance can only be tested up to the
+FreeIPA step. Groups are read from the real FreeIPA: the AG overview shows real names.
+
+Everyone logs in with their own account and rights. To test other roles, impersonate a
+demo account (`dev_mv`, `dev_resident`, …); that needs the group `cartei_impersonation`.
+
+### Set up staging (once)
+
+1. **DNS:** `cartei-staging.ca-hd.de` like `cartei.ca-hd.de`.
+2. **Ingress:** route the name to this VM for ports 443 and 80 (80 is for the certificate).
+3. **Keycloak:** client `cartei-staging`, see [`identity.md`](identity.md#login-keycloak).
+4. On the VM:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/CollegiumAcademicum/cartei_deployment/main/setup-staging.sh | sudo bash
+   sudo nano /tank/cartei-staging/staging/.env          # fill every CHANGE_ME, with new secrets
+   cd /tank/cartei-staging/staging
+   sudo podman compose pull && sudo bash reset.sh       # start, migrate, seed
+   sudo systemctl enable --now cartei-staging-update.timer
+   ```
+5. Let prod's Caddy serve the new name (interrupts prod for a few seconds):
+   ```bash
+   sudo git -C /tank/cartei pull --ff-only && sudo podman restart cartei_caddy_1
+   ```
+
+### Use staging
+
+```bash
+sudo bash /tank/cartei-staging/staging/reset.sh          # wipe the staging DB and seed it again
+sudo systemctl start cartei-staging-update.service       # check for a new image now
+sudo journalctl -u cartei-staging-update.service -n 20   # updates and failed pulls
+sudo podman logs -f cartei-staging-app
+sudo systemctl stop cartei-staging-update.timer cartei-staging.service   # stop; the timer first, or it starts staging again
+```
+
+Reset staging when a migration on `test` was changed or dropped: the database then
+knows a revision that no longer exists and `cartei-staging-migrate` fails.
 
 ## Updates
 

@@ -1,0 +1,51 @@
+# Staging: the test branch of CArtei and cartei_db with made-up data, next to prod
+# on the cartei VM. Nothing is shared with prod except the VM and its Caddy, which
+# proxies cartei-staging.ca-hd.de to 127.0.0.1:8001. See operations.md, Staging.
+name: cartei-staging
+
+x-logging: &logging
+  driver: journald
+
+services:
+  postgres:
+    image: docker.io/postgres:16
+    container_name: cartei-staging-postgres
+    env_file: .env
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data:z
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cartei"]
+      interval: 60s
+      timeout: 5s
+      retries: 5
+
+  # Fails and restarts until Postgres accepts connections, like prod after a boot.
+  migrate:
+    image: ghcr.io/collegiumacademicum/cartei-db:test
+    container_name: cartei-staging-migrate
+    env_file: .env
+    depends_on:
+      - postgres
+    restart: on-failure
+    logging: *logging
+
+  app:
+    image: ghcr.io/collegiumacademicum/cartei-web:test
+    container_name: cartei-staging-app
+    env_file: .env
+    volumes:
+      - ../certs:/app/certs:ro,z
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      - migrate
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os, urllib.request as u; h = os.environ.get('ALLOWED_HOSTS', 'localhost').split(',')[0]; u.urlopen(u.Request('http://127.0.0.1:8000/version/', headers={'Host': h, 'X-Forwarded-Proto': 'https'}), timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 90s

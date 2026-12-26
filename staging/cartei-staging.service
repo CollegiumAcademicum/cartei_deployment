@@ -1,0 +1,15 @@
+[Unit]
+Description=CArtei staging (test branch, made-up data)
+Requires=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/tank/cartei-staging/staging
+ExecStart=/usr/bin/podman compose up -d
+ExecStop=/usr/bin/podman compose down
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
