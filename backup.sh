@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
 # CArtei database backup — dump, encrypt (age), upload to Cloudflare R2.
-# Runs on the DB VM (pod0), invoked by cartei-backup.service. Manual run:
+# Runs on the DB VM, invoked by cartei-backup.service. Manual run:
 #   sudo /tank/cartei/backup.sh
 # Config comes from the environment; the systemd unit loads it via EnvironmentFile,
-# and for manual runs we load ENV_FILE here too (same whole-line-value semantics
-# as systemd — safe for values with spaces, e.g. an ssh-ed25519 recipient).
+# and for manual runs we load ENV_FILE here too (preferring a dedicated backup.env
+# if present so backups don't need full app secrets).
 set -euo pipefail
+umask 077
 
-ENV_FILE="${ENV_FILE:-/tank/cartei/.env}"
+if [ -z "${ENV_FILE:-}" ]; then
+    if [ -f /tank/cartei/backup.env ]; then
+        ENV_FILE=/tank/cartei/backup.env
+    else
+        ENV_FILE=/tank/cartei/.env
+    fi
+fi
 if [ -f "$ENV_FILE" ]; then
-    while IFS='=' read -r k v; do
+    while IFS='=' read -r k v || [ -n "$k" ]; do
+        k="${k#"${k%%[![:space:]]*}"}"
         case "$k" in ''|'#'*) continue ;; esac
+        [[ "$k" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+        # Strip matching single/double quotes (aligning manual runs with systemd EnvironmentFile=).
+        if [[ "$v" =~ ^\"(.*)\"$ || "$v" =~ ^\'(.*)\'$ ]]; then
+            v="${BASH_REMATCH[1]}"
+        fi
         [ -n "${!k:-}" ] || export "$k=$v"   # don't override vars already in the env
     done < "$ENV_FILE"
 fi
@@ -27,8 +40,15 @@ info() { echo "[backup] $*"; }
 warn() { echo "[backup] WARNING: $*" >&2; }
 die()  { echo "[backup] ERROR: $*" >&2; exit 1; }
 
+partial=""
+cleanup() {
+    [ -n "$partial" ] && rm -f "$partial"
+}
+trap cleanup EXIT
+
 command -v podman >/dev/null 2>&1 || die "podman not found"
 mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
 stamp="$(date +%Y-%m-%d_%H%M%S)"
 
 # ── dump + encrypt ────────────────────────────────────────────────────────────
@@ -40,11 +60,14 @@ command -v age >/dev/null 2>&1 || die "age not found (required for encryption)"
 # failed dump would still write a valid-looking (empty) gzip and "succeed".
 # Write to .partial then atomic mv, so a crash never leaves a truncated backup.
 out="$BACKUP_DIR/$stamp.sql.gz.age"
+partial="$out.partial"
 info "Dumping + encrypting → $out"
 # --exclude-table-data drops each table's rows but keeps its schema. The document
 # tables store the uploaded file bytes in a NOT NULL file_data column, so a
 # metadata-only row can't be restored anyway — exclude the whole table's data,
 # same as enrollment_proof. Structure (and every other table) is still dumped.
+# NOTE: confidentiality_clearance_event has a FK to vertraulichkeitserklaerung_document;
+# restoring requires handling that FK until document blobs are included in backups.
 podman exec "$PG_CONTAINER" pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" \
     --exclude-table-data=enrollment_proof \
     --exclude-table-data=datenschutz_document \
@@ -52,9 +75,9 @@ podman exec "$PG_CONTAINER" pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" \
     --exclude-table-data=vertraulichkeitserklaerung_document \
     --exclude-table-data=mietvertrag_document \
     --exclude-table-data=mietbedingungen_document \
-    --exclude-table-data=wohnungsgeberbescheinigung_document \
-    | gzip | age -r "$AGE_RECIPIENT" > "$out.partial"
-mv "$out.partial" "$out"
+    | gzip | age -r "$AGE_RECIPIENT" > "$partial"
+mv "$partial" "$out"
+partial=""
 info "Wrote $(du -h "$out" | cut -f1) $out"
 
 # ── upload to R2 ──────────────────────────────────────────────────────────────

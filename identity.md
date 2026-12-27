@@ -145,7 +145,9 @@ the DB row via the "Intranet-Account anlegen" button (CArtei → IPA JSON-RPC,
 IPA_SERVER=ipa.intranet.ca-hd.de
 IPA_PROVISION_USER=cartei_user_management
 IPA_PROVISION_PASSWORD=...
-IPA_VERIFY_SSL=true
+# Leave empty to trust LDAP_CA_CERT_PATH (FreeIPA's internal CA); plain "true"
+# rejects FreeIPA's self-signed CA. Never set "false".
+IPA_VERIFY_SSL=
 ```
 
 The `cartei_user_management` service account must get a **least-privilege** role — **not** the

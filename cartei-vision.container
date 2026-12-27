@@ -8,7 +8,12 @@ Image=ghcr.io/collegiumacademicum/cartei-vision:latest
 # Pull a newer image before each nightly run (the DB VM has no update timer).
 Pull=newer
 EnvironmentFile=/tank/cartei/vision.env
-Network=host
+# Isolated bridge network (same network as cartei_postgres_1) — never Network=host.
+Network=cartei_default
+DropCapability=ALL
+NoNewPrivileges=true
+ReadOnly=true
+Tmpfs=/tmp:rw,noexec,nosuid,size=128m
 # Trust anchors are baked into the image (package-data). To rotate them without
 # a rebuild, drop new .pem files in a host dir and uncomment:
 #Environment=CARTEI_VISION_TRUST_DIR=/etc/cartei-vision/trust
@@ -17,6 +22,8 @@ Network=host
 [Service]
 Type=oneshot
 Restart=no
+MemoryMax=512M
+TasksMax=64
 # Pull=newer leaves the old image dangling — reap it so /var doesn't fill up.
 ExecStopPost=/usr/bin/podman image prune -f
 

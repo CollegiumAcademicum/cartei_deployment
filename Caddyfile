@@ -1,4 +1,7 @@
 {
+	# Disable the unauthenticated localhost:2019 Admin API (Caddy runs on host network).
+	admin off
+
 	# Access log for Grafana (ca_intranet#34), without headers, query strings and tokens
 	log default {
 		output stdout
@@ -18,6 +21,11 @@
 	}
 	# Real client address from ca-ingress (PROXY protocol). Connections without it still work.
 	servers :443 {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 2m
+		}
 		listener_wrappers {
 			proxy_protocol {
 				timeout 2s
@@ -29,13 +37,31 @@
 	email it@ca-hd.de
 }
 
+(security_headers) {
+	# `?` sets a fallback only when upstream didn't set it (covers Caddy 502/503/504 pages).
+	header {
+		-Server
+		?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "same-origin"
+		?Strict-Transport-Security "max-age=31536000"
+	}
+	# Reject oversized uploads at the proxy before hitting Gunicorn / /tmp (app cap is 10 MB).
+	request_body {
+		max_size 12MB
+	}
+}
+
 cartei.ca-hd.de {
 	log
+	import security_headers
 	reverse_proxy 127.0.0.1:8000
 }
 
 # Staging (staging/docker-compose.yaml)
 cartei-staging.ca-hd.de {
 	log
+	import security_headers
 	reverse_proxy 127.0.0.1:8001
 }

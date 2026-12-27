@@ -5,7 +5,10 @@ Requires=cartei-db.service
 
 [Service]
 Type=oneshot
-EnvironmentFile=/tank/cartei/.env
+UMask=0077
+# Prefer dedicated /tank/cartei/backup.env if present (minimizes secrets exposed
+# to backup tooling); fall back to /tank/cartei/.env via backup.sh.
+EnvironmentFile=-/tank/cartei/backup.env
 WorkingDirectory=/tank/cartei
 # Run via bash instead of exec'ing the script: on the virtiofs share (tank-cartei.mount,
 # context=container_file_t) every file has one fixed SELinux label, so backup.sh can't be
