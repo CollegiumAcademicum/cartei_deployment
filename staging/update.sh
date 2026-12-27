@@ -3,6 +3,9 @@
 # 2 minutes by cartei-staging-update.timer; silent when there is nothing to do.
 set -euo pipefail
 
+# Do not resurrect staging if an operator intentionally stopped it.
+systemctl is-active --quiet cartei-staging.service || exit 0
+
 REGISTRY="ghcr.io/collegiumacademicum"
 changed=""
 

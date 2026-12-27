@@ -5,8 +5,13 @@ services:
     volumes:
       - ./data/postgres:/var/lib/postgresql/data:z
     ports:
-      - "127.0.0.1:5432:5432"   # host-local only: cartei-vision runs with Network=host
+      - "127.0.0.1:5432:5432"   # host-local only (admin SSH tunnel)
     restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 256
     logging:
       driver: journald   # like docker-compose.yaml: Alloy ships the journal
     healthcheck:

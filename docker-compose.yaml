@@ -12,6 +12,13 @@ services:
     image: ghcr.io/collegiumacademicum/cartei-db:latest
     env_file: .env
     restart: on-failure
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    mem_limit: 256m
+    pids_limit: 64
     logging: *logging
 
   app:
@@ -22,8 +29,17 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      - migrate
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /dev/shm:rw,noexec,nosuid,size=64m
+    mem_limit: 1g
+    pids_limit: 128
     logging: *logging
     # /version/ needs no DB or login. Host must be in ALLOWED_HOSTS, and the
     # forwarded proto keeps SECURE_SSL_REDIRECT from answering with a redirect.
@@ -32,7 +48,7 @@ services:
       interval: 60s
       timeout: 10s
       retries: 3
-      start_period: 90s   # migrate + collectstatic run before gunicorn binds
+      start_period: 90s   # migrate + purge_sessions run before gunicorn binds
 
   caddy:
     image: docker.io/library/caddy:2
@@ -43,10 +59,19 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /config:rw,noexec,nosuid,size=16m
+      - /tmp:rw,noexec,nosuid,size=32m
+    mem_limit: 256m
+    pids_limit: 128
     logging: *logging
-    # Admin API (localhost-only, host network): Caddy is up and has a config.
+    # Admin API is disabled (`admin off`), so probe the HTTPS listener directly.
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 443"]
       interval: 60s
       timeout: 5s
       retries: 3

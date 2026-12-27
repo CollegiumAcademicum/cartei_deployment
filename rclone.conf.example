@@ -3,7 +3,9 @@
 #     cp rclone.conf.example rclone.conf && chmod 600 rclone.conf
 # rclone.conf itself is gitignored (it holds secrets).
 #
-# access_key_id / secret_access_key : an R2 API token with Object Read & Write.
+# access_key_id / secret_access_key : bucket-scoped R2 API token (prefer
+#            write-only or enable R2 Bucket Lock / Object Retention so a
+#            compromised VM cannot delete or overwrite historical backups).
 # endpoint : from the R2 dashboard. Use the .eu. host for an EU-jurisdiction
 #            bucket, otherwise the plain <ACCOUNT_ID>.r2.cloudflarestorage.com.
 # The remote name below ([r2]) must match R2_REMOTE in .env (R2_REMOTE=r2:<bucket>).

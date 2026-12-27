@@ -14,6 +14,11 @@ services:
     volumes:
       - ./data/postgres:/var/lib/postgresql/data:z
     restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 128
     logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cartei"]
@@ -31,6 +36,13 @@ services:
     depends_on:
       - postgres
     restart: on-failure:30
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    mem_limit: 256m
+    pids_limit: 64
     logging: *logging
 
   app:
@@ -44,8 +56,17 @@ services:
     ports:
       - "127.0.0.1:8001:8000"
     depends_on:
-      - migrate
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /dev/shm:rw,noexec,nosuid,size=64m
+    mem_limit: 512m
+    pids_limit: 128
     logging: *logging
     healthcheck:
       test: ["CMD", "python3", "-c", "import os, urllib.request as u; h = os.environ.get('ALLOWED_HOSTS', 'localhost').split(',')[0]; u.urlopen(u.Request('http://127.0.0.1:8000/version/', headers={'Host': h, 'X-Forwarded-Proto': 'https'}), timeout=5)"]

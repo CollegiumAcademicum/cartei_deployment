@@ -353,11 +353,12 @@ age-keygen -o cartei-backup-key.txt          # store this file in a password man
 Copy the `# public key: age1...` value into `AGE_RECIPIENT` in `/tank/cartei/.env`
 on the VM. The private key file never touches the server.
 
-**2. Cloudflare R2** — create a bucket and an R2 API token (Object Read & Write),
-then configure the rclone remote on the VM. Either copy the template:
+**2. Cloudflare R2** — create a bucket and a bucket-scoped R2 API token
+(prefer write-only or enable R2 Bucket Lock / Object Retention so a compromised
+VM cannot delete historical backups), then configure the rclone remote on the VM.
+Either copy the template:
 ```bash
-cp /tank/cartei/rclone.conf.example /tank/cartei/rclone.conf   # fill in token + endpoint
-chmod 600 /tank/cartei/rclone.conf
+install -m 600 /tank/cartei/rclone.conf.example /tank/cartei/rclone.conf   # fill in token + endpoint
 ```
 or run it interactively (`RCLONE_CONFIG=/tank/cartei/rclone.conf rclone config` →
 name `r2`, storage `s3`, provider `Cloudflare`, endpoint
@@ -389,7 +390,7 @@ pipe into psql:
 ```bash
 rclone copyto r2:cartei-db-backup/2026-08-09_033000.sql.gz.age ./restore.sql.gz.age   # or use a local file
 age -d -i cartei-backup-key.txt restore.sql.gz.age | gunzip \
-  | podman exec -i cartei_postgres_1 psql -U cartei cartei
+  | podman exec -i cartei_postgres_1 psql -v ON_ERROR_STOP=1 -U cartei cartei
 ```
 
 ## cartei_vision (enrollment-proof auto-verification)
@@ -403,12 +404,15 @@ fired by `cartei-vision.timer` at 04:30). Image:
 no update timer. Trust anchors are baked into the image; no host trust dir is
 needed.
 
-One-time setup — create the least-privilege role and set its password:
+One-time setup — set the least-privilege role's password interactively (avoids
+exposing the password in command-line arguments or shell history):
 ```bash
 # grant/revoke SQL lives in cartei_db (least-priv role for cartei_vision)
-podman exec -i cartei_postgres_1 psql -U cartei cartei -c \
-  "ALTER ROLE cartei_vision LOGIN PASSWORD 'CHANGE_ME';"
-nano /tank/cartei/vision.env      # DATABASE_URL with that password
+podman exec -it cartei_postgres_1 psql -U cartei cartei
+# at the psql prompt:
+\password cartei_vision
+\q
+nano /tank/cartei/vision.env      # DATABASE_URL=...@cartei_postgres_1:5432/cartei
 ```
 
 Run manually / check:
