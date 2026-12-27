@@ -173,9 +173,9 @@ writes nothing to FreeIPA and refuses the LDAP sync, whatever else is in `.env`.
 joining an AG, creating an account or granting clearance can only be tested up to the
 FreeIPA step. Groups are read from the real FreeIPA: the AG overview shows real names.
 
-Everyone logs in with their own account and rights, but has no profile there. To test as
-a resident or in another role, impersonate a demo account (`dev_mv`, `dev_resident`, …);
-that needs the group `cartei_impersonation`.
+Everyone who may log in (`confidentiality_clearance`) is admin and may impersonate there.
+Nobody has a profile of their own: to test as a resident or in another role, impersonate
+a demo account (`dev_mv`, `dev_resident`, …).
 
 ### Set up staging (once)
 
@@ -191,14 +191,19 @@ that needs the group `cartei_impersonation`.
    sudo podman compose pull && sudo bash reset.sh       # start, migrate, seed
    sudo systemctl enable --now cartei-staging-update.timer
    ```
-5. Let prod's Caddy serve the new name (interrupts prod for a few seconds). The live
+5. Let prod's Caddy serve the new name (no interruption). The live
    `Caddyfile` was edited on the VM on 2026-12-25; the repo now has the same settings,
    so the first `diff` may only show the staging block:
    ```bash
    cd /tank/cartei && sudo git fetch
    sudo git show origin/main:Caddyfile | diff Caddyfile -
-   sudo git checkout Caddyfile && sudo git pull --ff-only && sudo podman restart cartei_caddy_1
+   sudo git checkout Caddyfile && sudo git pull --ff-only
+   sudo podman exec -i cartei_caddy_1 sh -c 'cat > /tmp/Caddyfile && caddy reload --config /tmp/Caddyfile --adapter caddyfile' < Caddyfile
    ```
+   Not `podman restart cartei_caddy_1`: it refuses, because the finished `migrate`
+   container counts as a dependency that isn't running. The pipe is needed because
+   `git` replaces the file and the container keeps seeing the old one until
+   `cartei.service` restarts.
 
 ### Use staging
 
