@@ -7,7 +7,7 @@ Login, FreeIPA groups, the `cartei_user_management` service account, clearance
 grant and impersonation: [`identity.md`](identity.md).
 
 - [Architecture](#architecture) · [Storage](#storage) · [Initial setup](#initial-setup) · [Day-to-day](#day-to-day) · [Logs](#logs)
-- [Staging](#staging) · [Updates](#updates) · [DB migrations](#db-migrations) · [DB access from a workstation](#db-access-from-a-workstation) · [Backups](#backups)
+- [Staging](#staging) · [Feature switches](#feature-switches) · [Updates](#updates) · [DB migrations](#db-migrations) · [DB access from a workstation](#db-access-from-a-workstation) · [Backups](#backups)
 - [cartei_vision](#cartei_vision-enrollment-proof-auto-verification)
 
 ## Architecture
@@ -173,9 +173,9 @@ writes nothing to FreeIPA and refuses the LDAP sync, whatever else is in `.env`.
 joining an AG, creating an account or granting clearance can only be tested up to the
 FreeIPA step. Groups are read from the real FreeIPA: the AG overview shows real names.
 
-Everyone logs in with their own account and rights, but has no profile there. To test as
-a resident or in another role, impersonate a demo account (`dev_mv`, `dev_resident`, …);
-that needs the group `cartei_impersonation`.
+Everyone who may log in (`confidentiality_clearance`) is admin and may impersonate there.
+Nobody has a profile of their own: to test as a resident or in another role, impersonate
+a demo account (`dev_mv`, `dev_resident`, …).
 
 ### Set up staging (once)
 
@@ -191,14 +191,19 @@ that needs the group `cartei_impersonation`.
    sudo podman compose pull && sudo bash reset.sh       # start, migrate, seed
    sudo systemctl enable --now cartei-staging-update.timer
    ```
-5. Let prod's Caddy serve the new name (interrupts prod for a few seconds). The live
+5. Let prod's Caddy serve the new name (no interruption). The live
    `Caddyfile` was edited on the VM on 2026-12-25; the repo now has the same settings,
    so the first `diff` may only show the staging block:
    ```bash
    cd /tank/cartei && sudo git fetch
    sudo git show origin/main:Caddyfile | diff Caddyfile -
-   sudo git checkout Caddyfile && sudo git pull --ff-only && sudo podman restart cartei_caddy_1
+   sudo git checkout Caddyfile && sudo git pull --ff-only
+   sudo podman exec -i cartei_caddy_1 sh -c 'cat > /tmp/Caddyfile && caddy reload --config /tmp/Caddyfile --adapter caddyfile' < Caddyfile
    ```
+   Not `podman restart cartei_caddy_1`: it refuses, because the finished `migrate`
+   container counts as a dependency that isn't running. The pipe is needed because
+   `git` replaces the file and the container keeps seeing the old one until
+   `cartei.service` restarts.
 
 ### Use staging
 
@@ -212,6 +217,36 @@ sudo systemctl stop cartei-staging-update.timer cartei-staging.service   # stop;
 
 Reset staging when a migration on `test` was changed or dropped: the database then
 knows a revision that no longer exists and `cartei-staging-migrate` fails.
+
+## Feature switches
+
+Prod shows only the parts listed in `CARTEI_FEATURES` in `/tank/cartei/.env`. The rest
+is 404 for everyone, admins included, and linked nowhere. No data is deleted.
+
+| Switch | Part | Also needs |
+|---|---|---|
+| `ag_selfservice` | "Meine AGs": join and leave AGs | |
+| `ag_overview` | AG overview | |
+| `profile_setup` | required form at the first login | |
+| `rooms` | WGs and rooms | |
+| `tenants` | Bewohnende, profiles, accounts, Briefkasten | `rooms` |
+| `documents` | documents, generated documents, clearance grant | `tenants` |
+| `enrollment_proofs` | Ausbildungsnachweise | `tenants` |
+| `notes` | internal notes | `tenants` |
+| `damages` | damages | `rooms` |
+| `deposit` | Kaution and tariffs | `tenants`, `damages` |
+| `handover` | Übergabe | `tenants`, `rooms`, `damages` |
+| `abfragen` | Engagement-Abfragen, AG-Status | |
+| `statistics` | figures on the dashboard and the admin portal | |
+| `gmbh` | Geschäftsführung | |
+
+Launch a part: try it on staging, then add its name in prod and restart:
+```bash
+sudo nano /tank/cartei/.env          # CARTEI_FEATURES=ag_selfservice,ag_overview,…
+sudo systemctl restart cartei.service
+```
+With a typo or a missing dependency the app does not start and says why:
+`sudo podman logs cartei_app_1`.
 
 ## Updates
 
