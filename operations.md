@@ -170,12 +170,14 @@ with made-up data, on the same VM as prod. How a change gets from `test` to prod
 
 Prod's Caddy serves both host names. With `CARTEI_ENV=staging` the app sends no mail,
 writes nothing to FreeIPA and refuses the LDAP sync, whatever else is in `.env`. So
-joining an AG, creating an account or granting clearance can only be tested up to the
-FreeIPA step. Groups are read from the real FreeIPA: the AG overview shows real names.
+joining an AG or creating an account can only be tested up to the FreeIPA step, and
+granting clearance not at all (it stops before the passkey). Groups are read from the real FreeIPA: the AG overview shows real names.
 
 Everyone who may log in (`confidentiality_clearance`) is admin and may impersonate there.
 Nobody has a profile of their own: to test as a resident or in another role, impersonate
 a demo account (`dev_mv`, `dev_resident`, …).
+As admins, all testers can search the real intranet accounts there; linking a demo
+person to one shows that account's real email address.
 
 ### Set up staging (once)
 
@@ -204,6 +206,12 @@ a demo account (`dev_mv`, `dev_resident`, …).
    container counts as a dependency that isn't running. The pipe is needed because
    `git` replaces the file and the container keeps seeing the old one until
    `cartei.service` restarts.
+
+### Change the staging files
+
+The clone in `/tank/cartei-staging` is not updated automatically. After a change to
+`staging/` in this repo, run `setup-staging.sh` again (it pulls and reinstalls the units,
+`.env` stays), then `sudo systemctl restart cartei-staging.service`.
 
 ### Use staging
 
@@ -239,6 +247,9 @@ is 404 for everyone, admins included, and linked nowhere. No data is deleted.
 | `abfragen` | Engagement-Abfragen, AG-Status | |
 | `statistics` | figures on the dashboard and the admin portal | |
 | `gmbh` | Geschäftsführung | |
+
+To see on staging what prod will look like, set prod's value in
+`/tank/cartei-staging/staging/.env` (normally `all`) and restart `cartei-staging.service`.
 
 Launch a part: try it on staging, then add its name in prod and restart:
 ```bash
