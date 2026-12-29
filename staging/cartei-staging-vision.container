@@ -1,0 +1,24 @@
+[Unit]
+Description=CArtei Staging Vision — enrollment-proof auto-verification
+After=cartei-staging.service
+Requires=cartei-staging.service
+
+[Container]
+Image=ghcr.io/collegiumacademicum/cartei-vision:latest
+Pull=newer
+EnvironmentFile=/tank/cartei-staging/staging/vision.env
+Network=cartei-staging_default
+DropCapability=ALL
+NoNewPrivileges=true
+ReadOnly=true
+Tmpfs=/tmp:rw,noexec,nosuid,size=128m
+
+[Service]
+Type=oneshot
+Restart=no
+MemoryMax=512M
+TasksMax=64
+ExecStopPost=/usr/bin/podman image prune -f
+
+[Install]
+# no WantedBy — the timer starts it, not boot

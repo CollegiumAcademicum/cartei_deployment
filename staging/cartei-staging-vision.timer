@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly CArtei Staging Vision run
+
+[Timer]
+OnCalendar=*-*-* 04:45:00
+RandomizedDelaySec=300
+Persistent=true
+Unit=cartei-staging-vision.service
+
+[Install]
+WantedBy=timers.target
