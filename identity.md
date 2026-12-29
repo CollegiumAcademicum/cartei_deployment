@@ -84,11 +84,13 @@ One-time Keycloak setup (admin console, realm `collegium`):
 5. Verify: **Clients → cartei → Client scopes → Evaluate**, pick a user → *Generated user info*
    must contain `preferred_username`, `ipaUniqueID` and `groups` (incl. `confidentiality_clearance`).
 
-**Staging** has its own client `cartei-staging`: repeat steps 2, 3 and 5 with
-Valid redirect URIs `https://cartei-staging.ca-hd.de/oidc/callback/`, Valid post logout
-redirect URIs `https://cartei-staging.ca-hd.de/`, Web origins `https://cartei-staging.ca-hd.de`,
-and put the secret into `/tank/cartei-staging/staging/.env`. There is no step-up client:
-staging can't grant clearance.
+**Staging** has its own clients `cartei-staging` and `cartei-staging-stepup`: repeat
+steps 2, 3 and 5 for `cartei-staging` with Valid redirect URIs
+`https://cartei-staging.ca-hd.de/oidc/callback/`, Valid post logout redirect URIs
+`https://cartei-staging.ca-hd.de/`, Web origins `https://cartei-staging.ca-hd.de`,
+and create `cartei-staging-stepup` like `cartei-stepup` (below) with redirect URI
+`https://cartei-staging.ca-hd.de/stepup/callback/`. Put both secrets into
+`/tank/cartei-staging/staging/.env`.
 
 ## Email: FreeIPA is the source of truth
 
@@ -290,9 +292,23 @@ for g in $(ipa group-find --sizelimit=0 --pkey-only | awk '/Group name: (ag|in)\
 done
 ```
 
-**New AG/INI group → also run** `ipa group-add-member-manager <cn> --users=cartei_user_management`,
-or CArtei's join/leave/remove for it fails with an IPA error.
+**New AG/INI group → also run** `ipa group-add-member-manager <cn> --users=cartei_user_management`
+(and `--users=cartei_staging_user_management` for staging), or CArtei's join/leave/remove
+for it fails with an IPA error.
 List what it manages: `ipa group-find --membermanager-users=cartei_user_management --pkey-only`.
+
+**Staging service account (`cartei_staging_user_management`):** give it the same
+`CArtei User Provisioner` role and `ag.*`/`in.*` member-manager grants as prod,
+and explicitly **do not** add it as member manager of `confidentiality_clearance`
+(so clearance grants are blocked by FreeIPA itself):
+
+```bash
+ipa user-add cartei_staging_user_management --first=CArtei --last="Staging Service" --password
+ipa role-add-member 'CArtei User Provisioner' --users=cartei_staging_user_management
+for g in $(ipa group-find --sizelimit=0 --pkey-only | awk '/Group name: (ag|in)\./{print $3}'); do
+  ipa group-add-member-manager "$g" --users=cartei_staging_user_management
+done
+```
 
 Check as `cartei_user_management` (`kinit cartei_user_management`):
 `ipa group-add-member ag.<x> --users=<test>` works, the same on a `gr.*` group or

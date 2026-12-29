@@ -50,7 +50,7 @@ services:
     container_name: cartei-staging-app
     env_file: .env
     environment:
-      CARTEI_ENV: staging   # wins over .env: a copy of prod's .env must not send mail
+      CARTEI_ENV: staging   # shows the staging banner and allows seed_dev_data
     volumes:
       - ../certs:/app/certs:ro,z
     ports:

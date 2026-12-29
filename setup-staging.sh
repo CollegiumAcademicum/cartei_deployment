@@ -24,15 +24,26 @@ fi
 cd "$SRV_DIR/staging"
 
 if [ -f .env ]; then
+    chmod 600 .env
     info ".env already exists — skipping."
 else
     install -m 600 .env.example .env
     info "Created .env — fill in all CHANGE_ME values before starting."
 fi
+if [ -f vision.env ]; then
+    chmod 600 vision.env
+    info "vision.env already exists — skipping."
+else
+    install -m 600 vision.env.example vision.env
+    info "Created vision.env — set the cartei_vision password before running cartei-staging-vision."
+fi
 mkdir -p data/postgres
 
 info "Installing systemd units..."
-cp cartei-staging.service cartei-staging-update.service cartei-staging-update.timer "$SYSTEMD_DIR/"
+cp cartei-staging.service cartei-staging-update.service cartei-staging-update.timer \
+   cartei-staging-vision.timer "$SYSTEMD_DIR/"
+mkdir -p /etc/containers/systemd
+cp cartei-staging-vision.container /etc/containers/systemd/cartei-staging-vision.container
 systemctl daemon-reload
 systemctl enable cartei-staging.service
 
@@ -41,6 +52,7 @@ cat <<EOF
 Setup complete. Next steps (operations.md, Staging):
 
   1. sudo nano $SRV_DIR/staging/.env
-  2. cd $SRV_DIR/staging && sudo podman compose pull && sudo bash reset.sh
-  3. sudo systemctl enable --now cartei-staging-update.timer
+  2. sudo nano $SRV_DIR/staging/vision.env
+  3. cd $SRV_DIR/staging && sudo podman compose pull && sudo bash reset.sh
+  4. sudo systemctl enable --now cartei-staging-update.timer cartei-staging-vision.timer
 EOF

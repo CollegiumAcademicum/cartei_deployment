@@ -45,6 +45,28 @@ mkdir -p "$SRV_DIR/data/postgres"
 systemctl start cartei-staging.service
 
 wait_for "migrations" migrated
+if [ -f "$SRV_DIR/vision.env" ]; then
+    vision_pw="$(
+        python3 - "$SRV_DIR/vision.env" <<'PY'
+import sys
+from urllib.parse import unquote, urlparse
+for line in open(sys.argv[1], encoding="utf-8"):
+    line = line.strip()
+    if line.startswith("DATABASE_URL="):
+        pw = urlparse(line.split("=", 1)[1].strip().strip("\"'")).password or ""
+        print(unquote(pw), end="")
+        break
+PY
+    )"
+    if [ -n "$vision_pw" ] && [ "$vision_pw" != "CHANGE_ME" ]; then
+        info "Setting cartei_vision role password from vision.env..."
+        VISION_PW="$vision_pw" podman exec -i -e VISION_PW cartei-staging-postgres \
+            psql -v ON_ERROR_STOP=1 -U cartei -d cartei <<'SQL'
+\getenv pw VISION_PW
+SELECT format('ALTER ROLE cartei_vision LOGIN PASSWORD %L', :'pw') \gexec
+SQL
+    fi
+fi
 wait_for "the app" app_up
 podman exec cartei-staging-app uv run python manage.py seed_dev_data
 info "Done."

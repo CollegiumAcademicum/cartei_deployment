@@ -166,34 +166,35 @@ with made-up data, on the same VM as prod. How a change gets from `test` to prod
 | Units | `cartei-db`, `cartei` | `cartei-staging` (Postgres, migrate, app) |
 | App port | `127.0.0.1:8000` | `127.0.0.1:8001` |
 | Updated | 04:00 | when a new image exists, checked every 2 minutes |
-| Backup, vision | yes | no |
+| Backup | yes | no |
+| Vision | yes (`cartei-vision.service`, 04:30) | yes (`cartei-staging-vision.service`, 04:45, `:latest`) |
 
-Prod's Caddy serves both host names. With `CARTEI_ENV=staging` the app sends no mail,
-writes nothing to FreeIPA and refuses the LDAP sync, whatever else is in `.env`. So
-joining an AG or creating an account can only be tested up to the FreeIPA step, and
-granting clearance not at all (it stops before the passkey). Groups are read from the real FreeIPA: the AG overview shows real names.
-
-Everyone who may log in (`confidentiality_clearance`) is admin and may impersonate there.
-Nobody has a profile of their own: to test as a resident or in another role, impersonate
-a demo account (`dev_mv`, `dev_resident`, …).
-As admins, all testers can search the real intranet accounts there; linking a demo
-person to one shows that account's real email address.
+Prod's Caddy serves both host names. With `CARTEI_ENV=staging` the app shows the
+staging banner and allows `manage.py seed_dev_data`, and otherwise behaves like prod:
+outgoing mail uses `EMAIL_FROM_NAME="CArtei- STAGING"`, and FreeIPA writes use the
+dedicated `cartei_staging_user_management` account (same `CArtei User Provisioner`
+role and `ag.*`/`in.*` member-manager grants as prod, **not** member manager of
+`confidentiality_clearance` — so the clearance grant dialogue and passkey step-up
+run like prod, while FreeIPA itself blocks the clearance write). See
+[`identity.md`](identity.md).
 
 ### Set up staging (once)
 
 1. **DNS:** nothing to do, `*.ca-hd.de` points to the ingress.
 2. **Ingress:** the name is routed to this VM for ports 443 and 80, with PROXY protocol
    (done 2026-12-27 with `ingress-edit`, ca_intranet `deploy/ca-ingress`).
-3. **Keycloak:** client `cartei-staging`, see [`identity.md`](identity.md#login-keycloak).
-4. On the VM:
+3. **Keycloak:** clients `cartei-staging` and `cartei-staging-stepup`, see [`identity.md`](identity.md#login-keycloak).
+4. **FreeIPA:** dedicated `cartei_staging_user_management` service account, see [`identity.md`](identity.md#ldap-account-provisioning).
+5. On the VM:
    ```bash
    curl -fsSL https://raw.githubusercontent.com/CollegiumAcademicum/cartei_deployment/main/setup-staging.sh | sudo bash
    sudo nano /tank/cartei-staging/staging/.env          # fill every CHANGE_ME, with new secrets
+   sudo nano /tank/cartei-staging/staging/vision.env    # set a staging password for cartei_vision
    cd /tank/cartei-staging/staging
-   sudo podman compose pull && sudo bash reset.sh       # start, migrate, seed
-   sudo systemctl enable --now cartei-staging-update.timer
+   sudo podman compose pull && sudo bash reset.sh       # start, migrate, set vision pw, seed
+   sudo systemctl enable --now cartei-staging-update.timer cartei-staging-vision.timer
    ```
-5. Let prod's Caddy serve the new name (no interruption). The live
+6. Let prod's Caddy serve the new name (no interruption). The live
    `Caddyfile` was edited on the VM on 2026-12-25; the repo now has the same settings,
    so the first `diff` may only show the staging block:
    ```bash
@@ -218,7 +219,9 @@ The clone in `/tank/cartei-staging` is not updated automatically. After a change
 ```bash
 sudo bash /tank/cartei-staging/staging/reset.sh          # wipe the staging DB and seed it again
 sudo systemctl start cartei-staging-update.service       # check for a new image now
+sudo systemctl start cartei-staging-vision.service       # run enrollment-proof verification on staging
 sudo journalctl -u cartei-staging-update.service -n 20   # updates and failed pulls
+sudo journalctl -u cartei-staging-vision.service -n 20   # staging vision runs
 sudo podman logs -f cartei-staging-app
 sudo systemctl stop cartei-staging-update.timer cartei-staging.service   # stop; the timer first, or it starts staging again
 ```
